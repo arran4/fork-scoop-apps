@@ -1,37 +1,89 @@
-# Scoop Apps
+# Scoop Apps — reusable bucket catalogue action
 
-Scoop Apps is an online package browser for <a href="https://scoop.sh/">Scoop</a> – the command-line 
-installer for Windows.
+Generate a searchable static website for your Scoop bucket JSON package recipe collection. Publish it on GitHub Pages or any static host; no hosted search service, package server or Go installation is needed by the action.
 
-<hr>
-<p align="center"><b>https://bjansen.github.io/scoop-apps/</b></p>
-<hr>
+**Consumer example (once deployed):** [maintainer's package catalogue](https://arran4.github.io/scoop-bucket/) · [source repository](https://github.com/arran4/scoop-bucket) · [deployment workflow](https://github.com/arran4/scoop-bucket/blob/main/.github/workflows/pages.yml)
 
-## Status
+## Quick start
 
-Since this project was started, a similar browser has been added to the official Scoop website, which kinda makes
-this project less useful.
+Enable GitHub Pages in your repository (**Settings → Pages → Source: GitHub Actions**). Add this workflow as `.github/workflows/pages.yml`. Change the branch name if your default branch is not main.
 
-## Screenshots
+~~~yaml
+name: Package catalogue
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize]
+  workflow_dispatch:
+  schedule:
+    - cron: '30 22 * * *'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: arran4/fork-scoop-apps@latest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalogue-preview
+          path: public
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: public
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy
+~~~
 
-![Search bar](.github/img/search.png)
+PRs and manual branch runs build downloadable previews; only main deploys the public site. The optional daily run catches package updates pushed using GITHUB_TOKEN. You can remove the schedule if not needed.
 
-![List of apps in a given bucket](.github/img/bucket.png)
+## Versions
 
-![App details](.github/img/app.png)
+Use `@latest` to follow the latest verified stable release automatically. This is a maintained moving Git tag, not a built-in Actions keyword. For reproducible builds use `@v0.1.0` or another numbered release. The action downloads the matching GoReleaser archive and verifies its SHA-256 before extracting the binary. The template and site assets are embedded in the binary. No Go toolchain is installed by the action.
 
-## Updating the website
+## Inputs
 
-```bash
-# Update buckets and applications metadata
-./gradlew scanBuckets
+| Input | Default | Purpose |
+|---|---|---|
+| source | . | Recipe checkout directory relative to workspace |
+| output | public | Empty output directory in workspace |
+| repository | Caller GitHub repository | Source URL for recipe links |
+| ref | Caller commit SHA | Revision used for links; override if checking out another repo |
+| base-url | Caller's GitHub Pages project URL | Override for custom domain or user site |
+| title | README heading or ecosystem name | Catalogue title |
+| version | Action ref | Explicit release version override; required for non-release refs unless using local binary |
+| binary-path | Empty | Local executable for testing unreleased changes |
 
-# Regenerate website from updated metadata
-./gradlew -Penv=prod -PURL=https://bjansen.github.io/scoop-apps/ orchidBuild
+## What gets generated
 
-# Push to GitHub Pages
-./gradlew -Penv=prod -PURL=https://bjansen.github.io/scoop-apps/ orchidDeploy
+A searchable catalogue, stable package and individual version pages, upstream and recipe links, install/update/remove commands, declared metadata and checksums, packages.json, sitemap.xml and .nojekyll. Links reference the source revision; only versions present in the checkout are shown. The repository README remains the authoritative getting-started documentation.
 
-# Update Algolia index (for the search bar)
-./gradlew updateAlgolia
-```
+Reads JSON manifests in bucket/ (or a flat bucket at the checkout root), including architecture-specific URLs and hashes, licenses, binaries, dependencies and install instructions. No manifest scripts execute, no Algolia, Java, Gradle or Go installation is needed by the consumer. Declared files are not a verified installed-file inventory.
+
+## Development
+
+Run gofmt, go test -race ./generator, and go vet ./generator. CI builds and tests GoReleaser snapshot archives against a real package repository before publication. For a new release use CI/CD manual release mode with an explicit semantic version, or push a new numbered tag. The latest alias advances only after successful release asset validation.
+
+## Upstream and licensing
+
+This is a fork of [bjansen/scoop-apps](https://github.com/bjansen/scoop-apps). The legacy Kotlin/Orchid generator is preserved, but its dependencies are no longer available (see upstream PR #4). The action uses an independent Go backend based on arran4's Chocolatey site action, not the legacy generator. The new `generator/` code is AGPL-3.0-only (see `generator/LICENSE`); this does not grant a licence to the inherited upstream files. Release binaries contain only the independent Go backend. Upstream's original project README is retained in `README.upstream.md`.
