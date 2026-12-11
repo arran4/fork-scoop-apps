@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           files=$(git ls-files -z '*.go' | xargs -0 -r gofmt -l)
           if [[ -n "$files" ]]; then printf '%s\n' "$files"; exit 1; fi
-      - run: go build ./generator
+      - run: go build -o "$RUNNER_TEMP/scoop-site-action" ./generator
       - run: go test -race ./generator
       - run: go vet ./generator
       - uses: goreleaser/goreleaser-action@v7

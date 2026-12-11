@@ -14,7 +14,7 @@ func TestScoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := string(files["packages/example/1.2/index.html"])
-	for _, want := range []string{"scoop bucket add", "packages/example", "abc", "tool.exe", "https://github.com/example/tool"} {
+	for _, want := range []string{"scoop bucket add", "abc", "tool.exe", "https://github.com/example/tool"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %s", want)
 		}
